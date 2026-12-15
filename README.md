@@ -61,6 +61,7 @@ so if a step is interrupted, run the same command again.
 | 7. Rewrite for diversity | `python conv_optimization.py rewrite` | `rewrite_detail_convs/` |
 | 8. Quality-score filter | `python conv_optimization.py score` | `scored_convs/` |
 | 9. Consistency review | `python reviewer.py` | `final_convs/` (the dataset) |
+| 10. Merge + train/test split | `python make_splits.py` | `dataset/` (`train.json`, `test.json`, `items.json`) |
 
 Try a small run first, for example `python item_recaption_for_retriever.py --limit 200`,
 `python generate_user_profiles.py --num 20` and `python main.py --end 20`. Then check the
