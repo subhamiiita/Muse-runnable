@@ -44,6 +44,17 @@ python prepare_items.py --num 1500
 
 `scenarios.json` (the purchase reasons) is already in the repo.
 
+### Run everything with one command
+
+```bash
+export MUSE_API_KEY=sk-...
+NUM_PROFILES=120 ./run_all.sh            # pilot (~100 conversations)
+nohup ./run_all.sh > run_all.log 2>&1 &  # full run: 4,000 products, 1,200 profiles (~1,000 conversations)
+```
+
+`run_all.sh` runs the steps below in order, skips finished work and retries failed
+conversations. If it stops, run the same command again.
+
 ### Pipeline
 
 Run from the repo root, in order. Every step saves its progress and skips finished work,
