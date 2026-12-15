@@ -1,0 +1,11 @@
+openai>=1.40,<2
+pydantic>=2
+tqdm
+requests
+tenacity
+faker
+nltk
+torch
+sentence-transformers
+faiss-cpu  # or faiss-gpu
+langchain-community>=0.2

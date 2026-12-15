@@ -1,0 +1,17 @@
+# Generated data
+item_profile*.json
+updated_item_profile.json
+new_descriptions*.json
+categories.json
+category2items.json
+user_profiles.json*
+images_main/
+item_db/
+convs/
+detail_convs/
+rewrite_detail_convs/
+scored_convs/
+final_convs/
+*.tmp
+__pycache__/
+.venv/

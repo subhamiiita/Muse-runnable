@@ -1,21 +1,20 @@
+# -*- coding: utf-8 -*-
+"""Step 2: keep only category tags that are clothing, footwear or accessories."""
 import json
 
-from openai import OpenAI
 from tqdm import tqdm
 
-with open('updated_item_profile.json', 'r') as file:
+import config
+
+with open(config.ITEM_PROFILE, 'r') as file:
     data = json.load(file)
-cate = {}
+cate_counts = {}
 for item_id, metadata in data.items():
-    categories = metadata['categories']
-    for i in categories:
-        if i in cate:
-            cate[i] = cate[i]+1
-        else:
-            cate[i] = 1
-client = OpenAI(base_url='base_url', api_key='api_key')
+    for i in metadata.get('categories', []) or []:
+        cate_counts[i] = cate_counts.get(i, 0) + 1
+client = config.make_client()
 cate_li = []
-for cate, num in tqdm(cate.items()):
+for cate, num in tqdm(cate_counts.items()):
     if num < 5:
         continue
     content_system = "You are an AI assistant specialized in identifying categories of clothing, footwear, and accessories. " \
@@ -40,7 +39,7 @@ for cate, num in tqdm(cate.items()):
     content_user = [{"type": "text", "text": f"Tag: {cate}"}]
 
     response = client.chat.completions.create(
-        model='gpt-4o-mini',
+        model=config.MODEL,
         messages=[
             {"role": "system", "content": content_system},
             {"role": "user", "content": content_user}
@@ -49,5 +48,6 @@ for cate, num in tqdm(cate.items()):
     )
     if 'Yes' in response.choices[0].message.content:
         cate_li.append(cate)
-with open('categories.json', 'w') as file:
+with open(config.CATEGORIES, 'w') as file:
     json.dump(cate_li, file)
+print(f'{len(cate_li)} fashion categories saved to {config.CATEGORIES}')

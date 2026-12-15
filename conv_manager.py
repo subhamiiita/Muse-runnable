@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 import base64
 import json
+import os
 import random
 
-from openai import OpenAI
 from pydantic import BaseModel
-from tqdm import tqdm
 
+import config
 from user_chat import User
 from system_chat import Recsys
 
@@ -15,23 +15,18 @@ def encode_image(image_path):
         return base64.b64encode(image_file.read()).decode("utf-8")
 
 class Cmanager:
-    def __init__(self, user: User, recsys: Recsys, base_url: str, api_key: str):
+    def __init__(self, user: User, recsys: Recsys, client):
         self.user = user
         self.recsys = recsys
         self.conversations = []
         self.last_query = ""
         self.actions = []
-        self.client = self.get_client(base_url, api_key)
+        self.client = client
         self.mentioned_items = []
         self.mentioned_ids = []
         self.action_conv = []
         self.max_round = 4
         self.current_round = 1
-        self.conv_num = 6999
-    def get_client(self, base_url, api_key):
-        client = OpenAI(base_url=base_url,
-                        api_key=api_key)
-        return client
 
     def action_control(self, last_action=None):
         """
@@ -65,7 +60,8 @@ class Cmanager:
         self.action_conv = []
         self.last_query = ""
 
-    def conv_process(self, user):
+    def conv_process(self, user, conv_num):
+        """Generate one conversation for `user` and save it as conv_{conv_num}.json."""
         total_loader = {}
 
         profile = user['profile']
@@ -94,18 +90,20 @@ class Cmanager:
         while not finish_flag:
             self.current_round += 1
             finish_flag = self.one_round_conv()
-            print(self.current_round, self.actions[-1])
+            if self.current_round > 10:
+                raise RuntimeError('conversation did not terminate')
         print('Finish conversation!')
 
         total_loader['Mentioned_items'] = self.mentioned_ids
         total_loader['Conversations'] = self.action_conv
 
-        with open(f'convs/conv_{self.conv_num}.json', 'w') as file:
+        # Write the detail file last: its presence marks the conversation as done.
+        with open(os.path.join(config.CONVS_DIR, f'conv_{conv_num}.json'), 'w') as file:
             json.dump(self.conversations, file, indent=4)
-
-        with open(f'detail_convs/conv_{self.conv_num}.json', 'w') as file:
+        detail_path = os.path.join(config.DETAIL_CONVS_DIR, f'conv_{conv_num}.json')
+        with open(detail_path + '.tmp', 'w') as file:
             json.dump(total_loader, file, indent=4)
-        self.conv_num+=1
+        os.replace(detail_path + '.tmp', detail_path)
 
 
     def open_dialogue_multimodal(self, target_item, scenario):
@@ -146,16 +144,16 @@ class Cmanager:
                              f"Target Item's description: {target_item['categories']}, image: <Image_2> \n "}
         content_user.append(content_text)
 
-        image_url_bought = f"images_main/{bought_item['item_id']}.jpg"
+        image_url_bought = config.image_path(bought_item['item_id'])
         base64_image_bought = encode_image(image_url_bought)
         content_user.append({"type": "image_url", "image_url": {"url": f"data:image/jpg;base64,{base64_image_bought}"}})
 
-        image_url_target = f"images_main/{target_item['item_id']}.jpg"
+        image_url_target = config.image_path(target_item['item_id'])
         base64_image_target = encode_image(image_url_target)
         content_user.append({"type": "image_url", "image_url": {"url": f"data:image/jpg;base64,{base64_image_target}"}})
 
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=[
                 {"role": "system", "content": content_system},
                 {"role": "user", "content": content_user}
@@ -196,7 +194,7 @@ class Cmanager:
         content_user.append(content_text)
 
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=[
                 {"role": "system", "content": content_system},
                 {"role": "user", "content": content_user}
@@ -226,7 +224,7 @@ class Cmanager:
         content_user.append(content_text)
 
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=[
                 {"role": "system", "content": content_system},
                 {"role": "user", "content": content_user}
@@ -274,7 +272,7 @@ class Cmanager:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=messages,
             response_format=MathResponse,
             temperature=0.2,
@@ -296,6 +294,8 @@ class Cmanager:
         if self.current_round == 1:
             # 推荐一个商品.
             result_item, last_query = self.recsys.once_query("", self.conversations, self.mentioned_ids)
+            if result_item is None:
+                result_item = self.user.target_item
             self.mentioned_ids.append(result_item['item_id'])
             self.mentioned_items.append(result_item)
             sys_conv = self.recsys.chatter_recommendation(self.conversations, result_item)

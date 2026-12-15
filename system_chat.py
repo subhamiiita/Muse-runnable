@@ -2,19 +2,12 @@
 import json
 import random
 
-from openai import OpenAI
+import base64
+
 from pydantic import BaseModel
 
-
-from create_item_db import ItemVector
-import os
-from langchain.chat_models import ChatOpenAI
-from langchain.schema import HumanMessage, AIMessage, SystemMessage
-from langchain.memory import ConversationBufferMemory
-from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain.chains import ConversationChain
-from langchain.callbacks import get_openai_callback
-import base64
+import config
+from create_local_item_database import ItemVector
 
 
 def encode_image(image_path):
@@ -22,43 +15,12 @@ def encode_image(image_path):
         return base64.b64encode(image_file.read()).decode("utf-8")
 
 class Recsys:
-    def __init__(self, db_path: str, data_path: str, model_path: str, base_url: str, api_key: str) -> None:
-        self.client = self.get_client(base_url=base_url, api_key=api_key)
-        self.db_path = db_path
-        self.data_path = data_path
-        self.model_path = model_path
-        self.item_db = self.get_item_db()
+    def __init__(self, item_db: ItemVector, client) -> None:
+        # The item DB (embedding model + FAISS index) is loaded once and shared.
+        self.client = client
+        self.item_db = item_db
         self.recommended_items = []
         self.last_query = ""
-        self.prompts = self.get_prompts()
-
-    def get_item_db(self):
-        myDB = ItemVector(
-            db_path=self.db_path,
-            model_name=self.model_path,
-            llm=None,
-            data_path=self.data_path,
-            force_create=False,
-            use_multi_query=False,
-        )
-        return myDB
-
-    def get_client(self, base_url, api_key):
-        client = OpenAI(base_url=base_url,
-                        api_key=api_key)
-        return client
-
-    def get_prompts(self):
-        prompts = {}
-        with open('prompts/chit_chat.txt', 'r') as file:
-            prompts['chit_chat'] = file.read()
-        with open('prompts/clarifier.txt', 'r') as file:
-            prompts['clarify'] = file.read()
-        with open('prompts/recommender.txt', 'r') as file:
-            prompts['recommend'] = file.read()
-        with open('prompts/query_generator.txt', 'r') as file:
-            prompts['query'] = file.read()
-        return prompts
 
     def clear(self):
         self.recommended_items = []
@@ -86,7 +48,7 @@ class Recsys:
         content_user = f"Conversation Context: {conversations}"
 
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=[
                 {"role": "system", "content": content_system},
                 {"role": "user", "content": content_user}
@@ -118,7 +80,7 @@ class Recsys:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
@@ -140,15 +102,14 @@ class Recsys:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
 
         new_query = response.choices[0].message.content
-        final_query = self.clarifier(new_query)
-        self.item_db.retriever.search_kwargs = {"k": 8}
-        results = self.item_db.search_retriever(final_query)
+        final_query = self.clarify(new_query)
+        results = self.item_db.search_retriever(final_query, k=8) or []
 
         filtered_results = []
         for result in results:
@@ -188,12 +149,15 @@ class Recsys:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=messages,
             temperature=0.2
         )
         response = completion.choices[0].message.content
-        pair_item = self.item_db.search_retriever(response)[0].metadata
+        pair_results = self.item_db.search_retriever(response)
+        if not pair_results:
+            return None
+        pair_item = pair_results[0].metadata
 
         if pair_item['item_id'] == target_item['item_id']:
             return None
@@ -218,7 +182,7 @@ class Recsys:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         completion = self.client.beta.chat.completions.parse(
-            model="gpt-4o-mini",
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
             response_format=MathResponse,
@@ -251,7 +215,7 @@ class Recsys:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
@@ -281,7 +245,7 @@ class Recsys:
         features = item['features']
         title = item['title']
         categories = item['categories']
-        image_url = f"images_main/{item_id}.jpg"
+        image_url = config.image_path(item_id)
         item_texts = f" Title: {title}; Description: {description}; Some attributes: {features}; Categories: {categories}. \n"
         content_user.append(
             {"type": "text", "text": f"Conversation History: {conversations}. \n Recommended Item: {item_texts}"}, )
@@ -290,7 +254,7 @@ class Recsys:
         content_user.append({"type": "image_url", "image_url": {"url": f"data:image/jpg;base64,{base64_image}"}})
 
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=[
                 {"role": "system", "content": content_system},
                 {"role": "user", "content": content_user}

@@ -1,11 +1,7 @@
 # -*- coding: utf-8 -*-
 import base64
-import json
-import random
 
-from langchain_community.chat_models import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
-from openai import OpenAI
+import config
 
 
 
@@ -16,16 +12,11 @@ def encode_image(image_path):
 
 
 class User:
-    def __init__(self, base_url: str, api_key: str):
-        self.client = self.get_client(base_url, api_key)
+    def __init__(self, client):
+        self.client = client
         self.scenario = None
         self.requirement = None
         self.target_item = None
-
-    def get_client(self, base_url, api_key):
-        client = OpenAI(base_url=base_url,
-                        api_key=api_key)
-        return client
 
     def load_user(self, scenario, requirement, target_item):
         self.scenario = scenario
@@ -61,7 +52,7 @@ class User:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
@@ -89,7 +80,7 @@ class User:
         description = self.target_item['description']
         features = self.target_item['features']
         title = self.target_item['title']
-        image_url = f"images_main/{item_id}.jpg"
+        image_url = config.image_path(item_id)
         item_texts = f"'Title: {title}; Description: {description}; some attributes: {features};'. \n"
         content_text = f"Item information: {item_texts}, Conversations: {conversations} \n"
         base64_image = encode_image(image_url)
@@ -101,7 +92,7 @@ class User:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
@@ -128,11 +119,11 @@ class User:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         target_item = f"TargetItem: Description: {self.target_item['description']}; Categories: {self.target_item['categories']}; Image: <Image_1>) \n"
-        target_img = encode_image(f"images_main/{self.target_item['item_id']}.jpg")
+        target_img = encode_image(config.image_path(self.target_item['item_id']))
         content_text += target_item
         recommended_item = f"RecommendedItem: Description: {item['description']}; Categories: {item['categories']}; Image: <Image_2>) \n"
         content_text += recommended_item
-        recommended_img = encode_image(f"images_main/{item['item_id']}.jpg")
+        recommended_img = encode_image(config.image_path(item['item_id']))
         content_user.append({"type": "text", "text": content_text})
         content_user.append({"type": "image_url", "image_url": {"url": f"data:image/jpg;base64,{target_img}"}})
         content_user.append({"type": "image_url", "image_url": {"url": f"data:image/jpg;base64,{recommended_img}"}})
@@ -142,7 +133,7 @@ class User:
         messages.append({"role": "user", "content": content_user})
 
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
@@ -180,7 +171,7 @@ class User:
         messages.append({"role": "system", "content": content_system})
         messages.append({"role": "user", "content": content_user})
         response = self.client.chat.completions.create(
-            model='gpt-4o-mini',
+            model=config.MODEL,
             messages=messages,
             temperature=0.2,
         )
