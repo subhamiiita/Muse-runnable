@@ -15,7 +15,7 @@ NUM_PRODUCTS="${NUM_PRODUCTS:-4000}"
 NUM_PROFILES="${NUM_PROFILES:-1200}"
 TEST_FRACTION="${TEST_FRACTION:-0.1}"
 PY="${PYTHON:-python}"
-export PYTHONWARNINGS=ignore TOKENIZERS_PARALLELISM=false
+export PYTHONWARNINGS=ignore TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1  # show progress live through | tee
 
 log() { echo; echo "=== [$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
