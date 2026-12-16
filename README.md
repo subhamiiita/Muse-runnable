@@ -74,6 +74,12 @@ so if a step is interrupted, run the same command again.
 | 9. Consistency review | `python reviewer.py` | `final_convs/` (the dataset) |
 | 10. Merge + train/test split | `python make_splits.py` | `dataset/` (`train.json`, `test.json`, `items.json`) |
 
+**Brand leaks.** The simulated user sometimes names the target product's brand before the
+system recommends it, which gives a model a shortcut. `make_splits.py` flags these
+(`Brand_leak` in `all.json`) and by default keeps them out of `test.json`
+(`--leaks clean-test`; also `drop` or `keep`). Catalogues made before brands were stored
+need `python add_brands.py` once (no API calls).
+
 Try a small run first, for example `python item_recaption_for_retriever.py --limit 200`,
 `python generate_user_profiles.py --num 20` and `python main.py --end 20`. Then check the
 output in `detail_convs/` before starting the full run.

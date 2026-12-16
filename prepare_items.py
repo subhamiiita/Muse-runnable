@@ -8,7 +8,7 @@ after scanning --scan usable products, then samples --num of them at random.
     python prepare_items.py --num 1500
     python prepare_items.py --num 1500 --source meta_Clothing_Shoes_and_Jewelry.jsonl  # local copy
 
-Output: item_profile.json  {parent_asin: {title, description, features, categories, price, images}}
+Output: item_profile.json  {parent_asin: {title, description, features, categories, price, store, images}}
         images_main/<parent_asin>.jpg  (main product image)
 """
 import argparse
@@ -48,9 +48,9 @@ def stream_lines(source):
     else:
         with requests.get(source, stream=True, timeout=60) as response:
             response.raise_for_status()
-            for line in response.iter_lines(decode_unicode=True):
+            for line in response.iter_lines():  # bytes, split on newlines
                 if line:
-                    yield line
+                    yield line.decode('utf-8')
 
 
 def download(url, path):
@@ -111,6 +111,7 @@ def main():
                     'features': record.get('features') or [],
                     'categories': record['categories'],
                     'price': record.get('price'),
+                    'store': record.get('store'),  # brand, used to detect target leaks
                     'images': main_image_url(record['images']),
                 }
 
